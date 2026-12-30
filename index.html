@@ -113,7 +113,7 @@ let cart = [];
 const statusBox = document.getElementById("status");
 
 // IMAGE PATH
-function getImagePath(product){
+  function getImagePath(product){
   const filename = String(product.code).trim().replace(/\.webp$/i,"") + ".webp";
   return "./images/" + encodeURIComponent(filename) +
          "/" + encodeURIComponent(filename);
