@@ -5,7 +5,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AN Tooling Company | EMTOP</title>
+
 <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#f4f4f4;color:#222}
@@ -17,19 +23,24 @@ main{max-width:1100px;margin:auto;padding:20px 15px}
 .hero{background:#202020;color:white;padding:28px 20px;border-radius:12px;margin-bottom:20px}
 .hero h1{margin:0 0 8px;color:#fff}
 .hero strong{color:#ff4040}
-input{width:100%;padding:14px;border:1px solid #ccc;border-radius:8px;font-size:16px;margin:10px 0 20px}
+input{width:100%;padding:14px;border:1px solid #ccc;border-radius:8px;font-size:16px;margin:10px 0 12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px}
 .product{background:white;border-radius:10px;padding:16px;box-shadow:0 2px 8px #0001}
 .product h3{margin:8px 0;font-size:17px}
 .code{color:#d71920;font-weight:bold;font-size:12px}
 .price{font-weight:bold;margin:12px 0;color:#333}
+.product-image{width:100%;height:190px;object-fit:contain;background:white;margin-bottom:10px}
 button{background:#d71920;color:white;border:0;padding:12px 16px;border-radius:7px;font-weight:bold;cursor:pointer}
 button:disabled{opacity:.5}
 .secondary{background:#222}
 #status{color:#555;margin:12px 0}
 footer{background:#171717;color:white;text-align:center;padding:25px;margin-top:35px}
+.cart-section{margin-top:25px}
+.customer-form{margin-top:20px}
+.customer-form h3{margin-bottom:5px}
 </style>
 </head>
+
 <body>
 
 <header>
@@ -52,13 +63,23 @@ footer{background:#171717;color:white;text-align:center;padding:25px;margin-top:
 
   <input id="search" placeholder="Search products or item codes..." />
 
-  <div id="status">Loading product catalogue...</div>
+  <div id="status">Connecting to Firebase...</div>
   <section class="grid" id="products"></section>
 
-  <section class="product" style="margin-top:25px">
+  <section class="product cart-section">
     <h2>Your Shopping Cart</h2>
     <div id="cart">Your cart is empty.</div>
-    <button onclick="checkout()">Place COD Order on WhatsApp</button>
+
+    <div class="customer-form">
+      <h3>Customer Details</h3>
+      <input id="customerName" placeholder="Customer name" required>
+      <input id="customerPhone" type="tel" placeholder="Phone number" required>
+      <input id="customerAddress" placeholder="Delivery address" required>
+    </div>
+
+    <button id="checkoutButton" onclick="checkout()">
+      Place COD Order on WhatsApp
+    </button>
   </section>
 </main>
 
@@ -70,16 +91,41 @@ footer{background:#171717;color:white;text-align:center;padding:25px;margin-top:
 </footer>
 
 <script>
+// FIREBASE CONFIGURATION
+const firebaseConfig = {
+  apiKey: "AIzaSyASZrrSukOxLQ-xC-i5hsEpTmW5HkW5izw",
+  authDomain: "an-tooling-company.firebaseapp.com",
+  projectId: "an-tooling-company",
+  storageBucket: "an-tooling-company.firebasestorage.app",
+  messagingSenderId: "854465636806",
+  appId: "1:854465636806:web:0d96f673dfe639838e2ac7",
+  measurementId: "G-86F68SLV0B"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
 const WHATSAPP = "923228446730";
+
 let products = [];
 let cart = [];
 
 const statusBox = document.getElementById("status");
 
+// IMAGE PATH
+function getImagePath(product){
+  const filename = String(product.code).trim().replace(/\.webp$/i,"") + ".webp";
+  return "./images/" + encodeURIComponent(filename) +
+         "/" + encodeURIComponent(filename);
+}
+
+// LOAD EXCEL CATALOGUE
 async function loadCatalogue(){
   try {
     const response = await fetch("./catalogue.xlsx");
-    if(!response.ok) throw new Error("Catalogue file not uploaded yet.");
+
+    if(!response.ok)
+      throw new Error("Catalogue file not uploaded yet.");
 
     const buffer = await response.arrayBuffer();
     const workbook = XLSX.read(buffer,{type:"array"});
@@ -90,9 +136,13 @@ async function loadCatalogue(){
       row.some(cell => String(cell).toLowerCase().includes("product name"))
     );
 
-    if(headerIndex < 0) throw new Error("Product headings not found.");
+    if(headerIndex < 0)
+      throw new Error("Product headings not found.");
 
-    const headers = rows[headerIndex].map(x=>String(x).trim().toLowerCase());
+    const headers = rows[headerIndex].map(x =>
+      String(x).trim().toLowerCase()
+    );
+
     const col = name => headers.findIndex(x=>x.includes(name));
 
     products = rows.slice(headerIndex+1).map(row=>({
@@ -104,22 +154,31 @@ async function loadCatalogue(){
 
     statusBox.textContent = products.length + " products loaded.";
     render();
+
   } catch(error) {
-    statusBox.textContent = error.message +
-      " Upload catalogue.xlsx to this repository.";
+    statusBox.textContent = error.message;
   }
 }
 
+// DISPLAY PRODUCTS
 function render(){
   const term = document.getElementById("search").value.toLowerCase();
+
   const filtered = products.filter(p =>
-    (p.name+" "+p.code+" "+p.description).toLowerCase().includes(term)
+    (p.name+" "+p.code+" "+p.description)
+      .toLowerCase().includes(term)
   );
 
   document.getElementById("products").innerHTML =
-    filtered.map((p,i)=>`
+    filtered.map(p=>`
       <article class="product">
-        <div class="code">${p.code}</div>
+        <img
+          class="product-image"
+          src="${getImagePath(p)}"
+          alt="${escapeHTML(p.name)}"
+          onerror="this.style.display='none'"
+        >
+        <div class="code">${escapeHTML(p.code)}</div>
         <h3>${escapeHTML(p.name)}</h3>
         <p>${escapeHTML(p.description).slice(0,180)}</p>
         <div class="price">Price: Contact for quotation</div>
@@ -130,20 +189,29 @@ function render(){
     `).join("") || "<p>No products found.</p>";
 }
 
+// HTML SAFETY
 function escapeHTML(value){
   return String(value).replace(/[&<>"']/g,c=>({
-    "&":"&amp;","<":"&lt;",">":"&gt;",
-    '"':"&quot;","'":"&#39;"
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
   }[c]));
 }
 
+// CART
 function addToCart(encodedCode){
   const code=decodeURIComponent(encodedCode);
   const product=products.find(p=>String(p.code)===String(code));
+
   if(!product)return;
-  const existing=cart.find(p=>p.code===code);
+
+  const existing=cart.find(p=>String(p.code)===code);
+
   if(existing)existing.qty++;
   else cart.push({...product,qty:1});
+
   updateCart();
 }
 
@@ -153,43 +221,95 @@ function updateCart(){
 
   document.getElementById("cart").innerHTML =
     cart.length ? cart.map(p=>`
-      <p><b>${escapeHTML(p.name)}</b> (${p.code})
-      × ${p.qty}
-      <button class="secondary" onclick="removeItem('${encodeURIComponent(p.code)}')">Remove</button>
+      <p>
+        <b>${escapeHTML(p.name)}</b> (${escapeHTML(p.code)})
+        × ${p.qty}
+        <button class="secondary"
+          onclick="removeItem('${encodeURIComponent(p.code)}')">
+          Remove
+        </button>
       </p>
     `).join("") : "Your cart is empty.";
 }
 
 function removeItem(encodedCode){
   const code=decodeURIComponent(encodedCode);
-  cart=cart.filter(p=>p.code!==code);
+  cart=cart.filter(p=>String(p.code)!==code);
   updateCart();
 }
 
-function checkout(){
+// CHECKOUT AND FIRESTORE ORDER STORAGE
+async function checkout(){
   if(!cart.length){
     alert("Your cart is empty.");
     return;
   }
 
-  const lines=cart.map(p=>
-    `${p.name} | ${p.code} | Quantity: ${p.qty}`
-  ).join("\n");
+  const name=document.getElementById("customerName").value.trim();
+  const phone=document.getElementById("customerPhone").value.trim();
+  const address=document.getElementById("customerAddress").value.trim();
 
-  const message=
-    "AN TOOLING COMPANY - NEW COD ORDER\n\n"+
-    lines+
-    "\n\nPlease confirm availability and prices.\n"+
-    "\nCustomer name:\nDelivery address:\nPhone number:";
+  if(!name || !phone || !address){
+    alert("Please complete all customer details.");
+    return;
+  }
 
-  window.open(
-    "https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(message),
-    "_blank"
-  );
+  const button=document.getElementById("checkoutButton");
+  button.disabled=true;
+  button.textContent="Saving order...";
+
+  const orderItems=cart.map(p=>({
+    name:String(p.name),
+    code:String(p.code),
+    quantity:p.qty
+  }));
+
+  const order={
+    customerName:name,
+    customerPhone:phone,
+    deliveryAddress:address,
+    paymentMethod:"Cash on Delivery",
+    items:orderItems,
+    status:"New",
+    createdAt:firebase.firestore.FieldValue.serverTimestamp()
+  };
+
+  try {
+    // SAVE ORDER TO FIRESTORE
+    const docRef=await db.collection("orders").add(order);
+
+    const lines=cart.map(p=>
+      `${p.name} | ${p.code} | Quantity: ${p.qty}`
+    ).join("\n");
+
+    const message=
+      "AN TOOLING COMPANY - NEW COD ORDER\n\n"+
+      "Order ID: "+docRef.id+"\n"+
+      "Customer: "+name+"\n"+
+      "Phone: "+phone+"\n"+
+      "Address: "+address+"\n\n"+
+      lines+
+      "\n\nPayment: Cash on Delivery\n"+
+      "Please confirm availability and prices.";
+
+    alert("Order saved successfully! Opening WhatsApp.");
+
+    window.location.href=
+      "https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(message);
+
+  } catch(error) {
+    console.error(error);
+    alert("Order could not be saved. Please try again.");
+  } finally {
+    button.disabled=false;
+    button.textContent="Place COD Order on WhatsApp";
+  }
 }
 
 document.getElementById("search").addEventListener("input",render);
+
 loadCatalogue();
 </script>
+
 </body>
 </html>
