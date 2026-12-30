@@ -109,22 +109,38 @@ const WHATSAPP = "923228446730";
 
 let products = [];
 let cart = [];
+let imageFiles = [];
+
+async function loadImageFiles() {
+  const response = await fetch(
+    "https://api.github.com/repos/ahmednaeembest444-svg/an-tooling-app/git/trees/main?recursive=1"
+  );
+
+  if (!response.ok) throw new Error("Could not load image filenames.");
+
+  const data = await response.json();
+
+  imageFiles = data.tree
+    .filter(file =>
+      file.type === "blob" &&
+      !file.path.includes("/") &&
+      file.path.toLowerCase().endsWith(".webp")
+    )
+    .map(file => file.path);
+}
 
 const statusBox = document.getElementById("status");
 
 // IMAGE PATH
-  function getImagePath(product){
-  const code = String(product.code).trim();
+  function getImagePath(product) {
+  const code = String(product.code).trim().toLowerCase();
 
-  const imageFiles = {
-    "EABR8003": "EABR8003_81.webp"
-  };
-
-  return "./" + encodeURIComponent(
-    imageFiles[code] || (code + ".webp")
+  const match = imageFiles.find(filename =>
+    filename.toLowerCase().startsWith(code + "_")
   );
-}
 
+  return match ? "./" + encodeURIComponent(match) : "";
+}
 // LOAD EXCEL CATALOGUE
 async function loadCatalogue(){
   try {
