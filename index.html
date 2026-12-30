@@ -114,9 +114,15 @@ const statusBox = document.getElementById("status");
 
 // IMAGE PATH
   function getImagePath(product){
-  const filename = String(product.code).trim().replace(/\.webp$/i,"") + ".webp";
-  return "./images/" + encodeURIComponent(filename) +
-         "/" + encodeURIComponent(filename);
+  const code = String(product.code).trim();
+
+  const imageFiles = {
+    "EABR8003": "EABR8003_81.webp"
+  };
+
+  return "./" + encodeURIComponent(
+    imageFiles[code] || (code + ".webp")
+  );
 }
 
 // LOAD EXCEL CATALOGUE
