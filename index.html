@@ -103,6 +103,11 @@ const firebaseConfig = {
 };
 
 firebase.initializeApp(firebaseConfig);
+const appCheck = firebase.appCheck();
+
+appCheck.activate(
+  new firebase.appCheck.ReCaptchaEnterpriseProvider("YOUR_SITE_KEY")
+);  
 const db = firebase.firestore();
 
 const WHATSAPP = "923228446730";
